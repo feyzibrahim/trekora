@@ -10,6 +10,7 @@ import { UserOrganization } from 'src/database/entity/user-organization.entity';
 import { User } from 'src/database/entity/user.entity';
 import { ActivityLogModule } from '../activity-log/activity-log.module';
 import { NotificationModule } from '../notification/notification.module';
+import { PermissionModule } from '../permission/permission.module';
 import { OrganizationController } from './organization.controller';
 import { OrganizationService } from './organization.service';
 
@@ -26,6 +27,7 @@ import { OrganizationService } from './organization.service';
     ]),
     JwtModule.register({}),
     forwardRef(() => ActivityLogModule),
+    forwardRef(() => PermissionModule),
     NotificationModule,
   ],
   exports: [OrganizationService],

@@ -13,9 +13,10 @@ import { OrganizationDeletionRequest } from 'src/database/entity/organization-de
 import { Organization } from 'src/database/entity/organization.entity';
 import { UserOrganization } from 'src/database/entity/user-organization.entity';
 import { User } from 'src/database/entity/user.entity';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { ActivityLogService } from '../activity-log/activity-log.service';
 import { NotificationService } from '../notification/notification.service';
+import { PermissionSetService } from '../permission/permission-set.service';
 import { UploadService } from '../upload/upload.service';
 import { seedDefaultTemplates } from './seed-templates.helper';
 
@@ -38,8 +39,11 @@ export class OrganizationService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(OrganizationDeletionRequest)
     private readonly deletionRequestRepository: Repository<OrganizationDeletionRequest>,
+    private readonly dataSource: DataSource,
     @Inject(forwardRef(() => ActivityLogService))
     private readonly activityLogService: ActivityLogService,
+    @Inject(forwardRef(() => PermissionSetService))
+    private readonly permissionSetService: PermissionSetService,
     private readonly uploadService: UploadService,
     private readonly notificationService: NotificationService,
   ) { }
@@ -705,6 +709,120 @@ export class OrganizationService {
     return {
       status: request.status,
       organizationName: orgName,
+    };
+  }
+
+  async createForUser(
+    userId: string,
+    payload: {
+      name: string;
+      domain?: string;
+      industry?: string;
+      size?: string;
+      description?: string;
+      switchToNew?: boolean;
+    },
+  ) {
+    const trimmedName = (payload.name || '').trim();
+    if (!trimmedName) {
+      throw new BadRequestException('Organization name is required');
+    }
+
+    const user = await this.userRepository.findOne({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const switchToNew = payload.switchToNew !== false;
+
+    const queryRunner = this.dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    let savedOrg: Organization;
+    let savedEmployee: Employee;
+
+    try {
+      const org = queryRunner.manager.create(Organization, {
+        name: trimmedName,
+        domain: payload.domain?.trim() || undefined,
+        industry: payload.industry?.trim() || undefined,
+        size: payload.size?.trim() || '1-10',
+        description: payload.description?.trim() || undefined,
+        isActive: true,
+      });
+      savedOrg = await queryRunner.manager.save(org);
+
+      const userOrg = queryRunner.manager.create(UserOrganization, {
+        userId: user.id,
+        organizationId: savedOrg.id,
+        relation: 'owner',
+        isActive: true,
+      });
+      await queryRunner.manager.save(userOrg);
+
+      const employee = queryRunner.manager.create(Employee, {
+        name: user.name || user.email.split('@')[0],
+        email: user.email,
+        phone: user.phone,
+        profilePhoto: user.profilePhoto,
+        organizationId: savedOrg.id,
+        userId: user.id,
+        status: EmployeeStatus.ACTIVE,
+        joinDate: new Date(),
+        isActive: true,
+      });
+      savedEmployee = await queryRunner.manager.save(employee);
+
+      await seedDefaultTemplates(queryRunner.manager, savedOrg.id, user.id);
+
+      if (switchToNew) {
+        await queryRunner.manager.update(User, user.id, {
+          lastAccessedOrganizationId: savedOrg.id,
+        });
+      }
+
+      await queryRunner.commitTransaction();
+    } catch (err) {
+      await queryRunner.rollbackTransaction();
+      throw err;
+    } finally {
+      await queryRunner.release();
+    }
+
+    // Seed default permission sets and assign Admin - Full Access to the creator's employee record
+    try {
+      const permissionSets =
+        await this.permissionSetService.createDefaultPermissionSetsForOrganization(
+          savedOrg.id,
+        );
+      const adminSet = permissionSets.find((ps) => ps.name.includes('Admin'));
+      if (adminSet) {
+        await this.permissionSetService.assignPermissionSet(
+          adminSet.id,
+          savedEmployee.id,
+        );
+      }
+    } catch (err) {
+      console.error(
+        'Failed to seed default permission sets for newly created organization:',
+        err,
+      );
+    }
+
+    if (switchToNew) {
+      const tokens = this.signTokensForOrg(user.id, savedOrg.id);
+      return {
+        organization: savedOrg,
+        switched: true,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+      };
+    }
+
+    return {
+      organization: savedOrg,
+      switched: false,
     };
   }
 }

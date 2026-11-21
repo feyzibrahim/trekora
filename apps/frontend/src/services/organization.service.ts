@@ -60,10 +60,42 @@ export interface ILeaveOrgResponse extends IOrgActionSwitchResult {
     organizationName: string;
 }
 
+export interface ICreateManagedOrgPayload {
+    name: string;
+    domain?: string;
+    industry?: string;
+    size?: string;
+    description?: string;
+    switchToNew?: boolean;
+}
+
+export interface ICreateManagedOrgResponse {
+    organization: {
+        id: string;
+        name: string;
+        domain?: string | null;
+        industry?: string | null;
+        size?: string | null;
+    };
+    switched: boolean;
+    accessToken?: string;
+    refreshToken?: string;
+}
+
 export class OrganizationService {
     static async getManagedOrganizations(): Promise<IManagedOrganization[]> {
         const res = await axiosInstance.get<IManagedOrganization[]>(
             "/organization/my/managed"
+        );
+        return res.data;
+    }
+
+    static async createOrganization(
+        payload: ICreateManagedOrgPayload
+    ): Promise<ICreateManagedOrgResponse> {
+        const res = await axiosInstance.post<ICreateManagedOrgResponse>(
+            "/organization/my/create",
+            payload
         );
         return res.data;
     }

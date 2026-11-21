@@ -45,6 +45,23 @@ export class OrganizationController {
     );
   }
 
+  // Create a new organization for the logged-in user (and assign them as owner/admin)
+  @Post('my/create')
+  async createForUser(
+    @Request() req: ApiRequestJWT,
+    @Body()
+    body: {
+      name: string;
+      domain?: string;
+      industry?: string;
+      size?: string;
+      description?: string;
+      switchToNew?: boolean;
+    },
+  ) {
+    return await this.organizationService.createForUser(req.user.userId, body);
+  }
+
   // Leave an organization (for non-admin members)
   @Post(':id/leave')
   async leaveOrganization(
