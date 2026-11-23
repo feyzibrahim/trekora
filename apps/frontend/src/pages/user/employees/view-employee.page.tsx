@@ -41,7 +41,9 @@ import { ActivateDialog } from "./_components/activate-modal";
 import { DeactivateDialog } from "./_components/deactivate-dialog";
 import { EmployeeModal } from "./_components/employee-modal";
 import { EmployeeLogsCard } from "./_components/employee-logs-card";
+import { InviteLinkModal } from "./_components/invite-link-modal";
 import { useHasPermission } from "@/hooks/use-permissions";
+import { EmployeeService } from "@/services/employee.service";
 import { SalaryService } from "@/services/salary.service";
 import { LeaveService } from "@/services/leave.service";
 import { SalarySlipService } from "@/services/salary-slip.service";
@@ -78,6 +80,8 @@ export default function ViewEmployeePage() {
     const [isResendConfirmOpen, setIsResendConfirmOpen] = useState(false);
     const [isArchiveConfirmOpen, setIsArchiveConfirmOpen] = useState(false);
     const [isSalaryStructureOpen, setIsSalaryStructureOpen] = useState(false);
+    const [inviteLink, setInviteLink] = useState<string | null>(null);
+    const [isInviteLinkOpen, setIsInviteLinkOpen] = useState(false);
 
     const { hasPermission: canReadSalary } = useHasPermission("salary", "read");
     const { hasPermission: canUpdateSalary } = useHasPermission("salary", "update");
@@ -137,8 +141,13 @@ export default function ViewEmployeePage() {
     const handleSendInvite = async () => {
         if (!employee) return;
         try {
-            await axiosInstance.post(`/employee/${employee.id}/activateUser`, {});
-            toast.success("Invitation sent successfully");
+            const res = await EmployeeService.activateUser(employee.id);
+            if (res.inviteLink) {
+                setInviteLink(res.inviteLink);
+                setIsInviteLinkOpen(true);
+            } else {
+                toast.success("Invitation sent successfully");
+            }
             fetchEmployee();
             fetchLogs();
         } catch (error: any) {
@@ -771,6 +780,14 @@ export default function ViewEmployeePage() {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
+
+            <InviteLinkModal
+                open={isInviteLinkOpen}
+                onOpenChange={setIsInviteLinkOpen}
+                inviteLink={inviteLink}
+                employeeName={employee.name}
+                employeeEmail={employee.email}
+            />
         </div>
     );
 }

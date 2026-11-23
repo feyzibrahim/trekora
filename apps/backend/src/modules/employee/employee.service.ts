@@ -508,8 +508,16 @@ export class EmployeeService {
       employee.status = EmployeeStatus.PENDING_ACTIVATION;
       await this.employeeRepository.save(employee);
 
-      // Send invite email (implement sendInviteEmail)
-      await this.sendInviteEmail(employee, invite.token);
+      const isDevelopment =
+        process.env.NODE_ENV?.trim().toLowerCase() === 'development';
+      let inviteLink: string | undefined;
+
+      if (isDevelopment) {
+        inviteLink = this.buildInviteUrl(invite.token, !!existingUser);
+      } else {
+        // Send invite email
+        await this.sendInviteEmail(employee, invite.token);
+      }
 
       // Log action
       const action = isResend ? 'invite_resent' : 'invite_sent';
@@ -524,7 +532,14 @@ export class EmployeeService {
         { employeeId: employee.id, email: employee.email },
       );
 
-      return { message: isResend ? 'Invite resent successfully' : 'Invite sent successfully' };
+      return {
+        message: isDevelopment
+          ? 'Invite link generated'
+          : isResend
+            ? 'Invite resent successfully'
+            : 'Invite sent successfully',
+        ...(inviteLink ? { inviteLink } : {}),
+      };
     } catch (error: any) {
       if (error instanceof HttpException) {
         throw error;
@@ -536,6 +551,13 @@ export class EmployeeService {
     }
   }
 
+  private buildInviteUrl(token: string, isExistingUser: boolean): string {
+    const frontendUrl = (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
+    return isExistingUser
+      ? `${frontendUrl}/accept-invitation/${token}`
+      : `${frontendUrl}/activate-user-account/${token}`;
+  }
+
   // Send invite email (customized for new vs existing registered users)
   async sendInviteEmail(employee: Employee, token: string) {
     const email = employee.email ?? '';
@@ -543,7 +565,7 @@ export class EmployeeService {
     const orgName = employee.organization?.name || 'Trekora';
 
     if (existingUser) {
-      const inviteUrl = `${process.env.FRONTEND_URL}/accept-invitation/${token}`;
+      const inviteUrl = this.buildInviteUrl(token, true);
       const html = `
         <div style="font-family: Arial, sans-serif; background: #f4f4f7; padding: 40px 0;">
           <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: auto; background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
@@ -572,7 +594,7 @@ export class EmployeeService {
         html,
       });
     } else {
-      const inviteUrl = `${process.env.FRONTEND_URL}/activate-user-account/${token}`;
+      const inviteUrl = this.buildInviteUrl(token, false);
       const html = `
         <div style="font-family: Arial, sans-serif; background: #f4f4f7; padding: 40px 0;">
           <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 600px; margin: auto; background: #fff; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">

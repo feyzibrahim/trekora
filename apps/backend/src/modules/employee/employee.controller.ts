@@ -155,7 +155,7 @@ export class EmployeeController {
   async activateUser(
     @Param('id') id: string,
     @Request() req: ApiRequestJWT,
-  ): Promise<{ message: string }> {
+  ): Promise<{ message: string; inviteLink?: string }> {
     return this.employeeService.activateUser(id, req.user.userId);
   }
 

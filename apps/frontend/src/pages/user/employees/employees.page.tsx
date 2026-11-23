@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import axiosInstance from "@/lib/axios";
+import { EmployeeService } from "@/services/employee.service";
 import type { IEmployee } from "@/types/employee.types";
 import {
     type ColumnDef,
@@ -51,6 +52,7 @@ import { toast } from "sonner";
 import { ActivateDialog } from "./_components/activate-modal";
 import { DeactivateDialog } from "./_components/deactivate-dialog";
 import { EmployeeModal } from "./_components/employee-modal";
+import { InviteLinkModal } from "./_components/invite-link-modal";
 
 export function EmployeesPage() {
     const navigate = useNavigate();
@@ -72,6 +74,12 @@ export function EmployeesPage() {
     const [activateEmployee, setActivateEmployee] = useState<IEmployee | null>(
         null,
     );
+    const [inviteLinkDialog, setInviteLinkDialog] = useState<{
+        open: boolean;
+        inviteLink: string | null;
+        employeeName?: string;
+        employeeEmail?: string;
+    }>({ open: false, inviteLink: null });
 
     const [currentTab, setCurrentTab] = useState<"active" | "archived">("active");
     const [isLoading, setIsLoading] = useState(true);
@@ -358,8 +366,15 @@ export function EmployeesPage() {
 
     const handleResendInvite = async (employee: IEmployee) => {
         try {
-            await axiosInstance.post(`/employee/${employee.id}/activateUser`, {});
-            if (employee.status === "pending_activation") {
+            const res = await EmployeeService.activateUser(employee.id);
+            if (res.inviteLink) {
+                setInviteLinkDialog({
+                    open: true,
+                    inviteLink: res.inviteLink,
+                    employeeName: employee.name,
+                    employeeEmail: employee.email,
+                });
+            } else if (employee.status === "pending_activation") {
                 toast.success("Invite resent successfully");
             } else {
                 toast.success("Activation invite sent successfully");
@@ -437,11 +452,17 @@ export function EmployeesPage() {
     // Handle activating an employee
     const handleActivateEmployee = async (activatedEmployee: IEmployee) => {
         try {
-            await axiosInstance.post<object, IEmployee>(
-                `/employee/${activatedEmployee.id}/activateUser`,
-                {},
-            );
-            toast.success("Activation invite sent successfully");
+            const res = await EmployeeService.activateUser(activatedEmployee.id);
+            if (res.inviteLink) {
+                setInviteLinkDialog({
+                    open: true,
+                    inviteLink: res.inviteLink,
+                    employeeName: activatedEmployee.name,
+                    employeeEmail: activatedEmployee.email,
+                });
+            } else {
+                toast.success("Activation invite sent successfully");
+            }
             getEmployees(currentTab === "archived", false);
         } catch (error) {
             if (error instanceof Error) {
@@ -637,6 +658,16 @@ export function EmployeesPage() {
                     setIsActivateDialogOpen(false);
                     setActivateEmployee(null);
                 }}
+            />
+
+            <InviteLinkModal
+                open={inviteLinkDialog.open}
+                onOpenChange={(open) =>
+                    setInviteLinkDialog((prev) => ({ ...prev, open }))
+                }
+                inviteLink={inviteLinkDialog.inviteLink}
+                employeeName={inviteLinkDialog.employeeName}
+                employeeEmail={inviteLinkDialog.employeeEmail}
             />
         </div>
     );

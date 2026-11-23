@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import axiosInstance from "@/lib/axios";
+import { EmployeeService } from "@/services/employee.service";
 import type { IEmployee } from "@/types/employee.types";
 import {
     ChevronDown,
@@ -19,6 +20,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmployeeModal } from "./_components/employee-modal";
+import { InviteLinkModal } from "./_components/invite-link-modal";
 
 interface HierarchyNode {
     employee: IEmployee;
@@ -51,6 +53,12 @@ export default function TeamHierarchyPage() {
         mode: "view",
         employee: null,
     });
+    const [inviteLinkDialog, setInviteLinkDialog] = useState<{
+        open: boolean;
+        inviteLink: string | null;
+        employeeName?: string;
+        employeeEmail?: string;
+    }>({ open: false, inviteLink: null });
 
     const handleArchiveEmployee = async (emp: IEmployee) => {
         try {
@@ -90,10 +98,19 @@ export default function TeamHierarchyPage() {
 
     const handleResendInvite = async (emp: IEmployee) => {
         try {
-            await axiosInstance.post(`/employee/${emp.id}/resend-invite`);
-            toast.success("Invitation resent successfully");
-        } catch (error) {
-            toast.error("Failed to resend invitation");
+            const res = await EmployeeService.activateUser(emp.id);
+            if (res.inviteLink) {
+                setInviteLinkDialog({
+                    open: true,
+                    inviteLink: res.inviteLink,
+                    employeeName: emp.name,
+                    employeeEmail: emp.email,
+                });
+            } else {
+                toast.success("Invitation resent successfully");
+            }
+        } catch (error: any) {
+            toast.error(error.response?.data?.message || "Failed to resend invitation");
             console.error(error);
         }
     };
@@ -819,6 +836,16 @@ export default function TeamHierarchyPage() {
                 onUnarchive={handleUnarchiveEmployee}
                 onReactivate={handleReactivateEmployee}
                 onResendInvite={handleResendInvite}
+            />
+
+            <InviteLinkModal
+                open={inviteLinkDialog.open}
+                onOpenChange={(open) =>
+                    setInviteLinkDialog((prev) => ({ ...prev, open }))
+                }
+                inviteLink={inviteLinkDialog.inviteLink}
+                employeeName={inviteLinkDialog.employeeName}
+                employeeEmail={inviteLinkDialog.employeeEmail}
             />
         </div>
     );
